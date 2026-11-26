@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>筋トレ部位 回復状態 ヒートマップカレンダー</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+  <div class="max-w-3xl mx-auto px-4 py-8">
+    <h1 class="text-3xl font-bold text-center text-yellow-400 mb-2">筋トレ回復トラッカー</h1>
+    <p class="text-center text-gray-400 mb-8">部位ごとの回復状態をヒートマップで管理</p>
+
+    <div class="bg-gray-800 rounded-xl p-6 mb-6">
+      <h2 class="text-lg font-bold text-yellow-300 mb-4">今日トレーニングした部位を記録</h2>
+      <div class="grid grid-cols-4 gap-2 mb-4" id="muscleButtons"></div>
+      <button id="logBtn" aria-label="選択した部位を記録する"
+        class="w-full bg-yellow-500 text-gray-900 py-3 rounded-lg font-bold hover:bg-yellow-400 transition mt-2">📝 記録する</button>
+    </div>
+
+    <div class="bg-gray-800 rounded-xl p-6 mb-6">
+      <h2 class="text-lg font-bold text-yellow-300 mb-4">回復状態（現在）</h2>
+      <div id="recoveryStatus" class="grid grid-cols-2 gap-3"></div>
+    </div>
+
+    <div class="bg-gray-800 rounded-xl p-6 mb-6">
+      <h2 class="text-lg font-bold text-yellow-300 mb-4">今日おすすめのトレーニング部位</h2>
+      <div id="recommendedMuscles" class="flex flex-wrap gap-2"></div>
+    </div>
+
+    <div class="bg-gray-800 rounded-xl p-6 mb-6">
+      <h2 class="text-lg font-bold text-yellow-300 mb-4">30日間 カレンダー</h2>
+      <div id="calendarGrid" class="overflow-x-auto"></div>
+    </div>
+
+    <div class="flex justify-end">
+      <button id="clearDataBtn" aria-label="全データを削除する"
+        class="text-sm text-gray-500 hover:text-red-400 underline">データ全削除</button>
+    </div>
+  </div>
+
+  <script>
+    const MUSCLES = [
+      { id: 'chest', name: '胸', color: '#ef4444' },
+      { id: 'back', name: '背中', color: '#3b82f6' },
+      { id: 'shoulder', name: '肩', color: '#f59e0b' },
+      { id: 'arm', name: '腕', color: '#8b5cf6' },
+      { id: 'abs', name: '腹', color: '#10b981' },
+      { id: 'quads', name: '脚前', color: '#06b6d4' },
+      { id: 'hamstrings', name: '脚後', color: '#f97316' },
+    ];
+
+    let selected = new Set();
+
+    function loadData() {
+      try { return JSON.parse(localStorage.getItem('workoutData') || '{}'); } catch { return {}; }
+    }
+    function saveData(d) { localStorage.setItem('workoutData', JSON.stringify(d)); }
+
+    function todayStr() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function getRecoveryStatus(muscleId) {
+      const data = loadData();
+      let latest = null;
+      Object.entries(data).forEach(([date, muscles]) => {
+        if (muscles.includes(muscleId)) {
+          if (!latest || date > latest) latest = date;
+        }
+      });
+      if (!latest) return 'ready';
+      const diff = (new Date(todayStr()) - new Date(latest)) / (1000 * 60 * 60);
+      if (diff < 24) return 'recovering';
+      if (diff < 48) return 'resting';
+      return 'ready';
+    }
+
+    function renderMuscleButtons() {
+      const container = document.getElementById('muscleButtons');
+      container.innerHTML = '';
+      MUSCLES.forEach(m => {
+        const btn = document.createElement('button');
+        const isSelected = selected.has(m.id);
+        btn.setAttribute('aria-label', m.name + 'を選択');
+        btn.className = 'py-2 px-3 rounded-lg font-bold text-sm transition ' +
+          (isSelected ? 'ring-2 ring-white scale-105' : 'opacity-70 hover:opacity-100');
+        btn.style.backgroundColor = m.color;
+        btn.textContent = m.name;
+        btn.addEventListener('click', () => {
+          if (selected.has(m.id)) selected.delete(m.id);
+          else selected.add(m.id);
+          renderMuscleButtons();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function renderRecoveryStatus() {
+      const container = document.getElementById('recoveryStatus');
+      container.innerHTML = '';
+      MUSCLES.forEach(m => {
+        const status = getRecoveryStatus(m.id);
+        const statusConfig = {
+          recovering: { label: '回復中 (24h以内)', color: 'bg-red-900 border-red-500', text: 'text-red-300', icon: '🔴' },
+          resting: { label: '休息中 (24-48h)', color: 'bg-yellow-900 border-yellow-500', text: 'text-yellow-300', icon: '🟡' },
+          ready: { label: 'トレーニング可！', color: 'bg-green-900 border-green-500', text: 'text-green-300', icon: '🟢' },
+        };
+        const cfg = statusConfig[status];
+        const card = document.createElement('div');
+        card.className = 'rounded-lg p-3 border ' + cfg.color;
+        const header = document.createElement('div');
+        header.className = 'flex justify-between items-center';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'font-bold';
+        nameEl.style.color = m.color;
+        nameEl.textContent = cfg.icon + ' ' + m.name;
+        const statusEl = document.createElement('span');
+        statusEl.className = 'text-xs ' + cfg.text;
+        statusEl.textContent = cfg.label;
+        header.appendChild(nameEl); header.appendChild(statusEl);
+        card.appendChild(header);
+        container.appendChild(card);
+      });
+    }
+
+    function renderRecommended() {
+      const container = document.getElementById('recommendedMuscles');
+      container.innerHTML = '';
+      const ready = MUSCLES.filter(m => getRecoveryStatus(m.id) === 'ready');
+      if (ready.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'text-gray-400';
+        p.textContent = '全部位が回復中です。今日は休養日にしましょう！';
+        container.appendChild(p);
+        return;
+      }
+      ready.forEach(m => {
+        const tag = document.createElement('span');
+        tag.className = 'px-4 py-2 rounded-full font-bold text-white text-sm';
+        tag.style.backgroundColor = m.color;
+        tag.textContent = m.name;
+        container.appendChild(tag);
+      });
+    }
+
+    function renderCalendar() {
+      const data = loadData();
+      const container = document.getElementById('calendarGrid');
+      container.innerHTML = '';
+      const table = document.createElement('table');
+      table.className = 'w-full text-xs border-collapse';
+      const thead = document.createElement('thead');
+      const headerRow = document.createElement('tr');
+      const dateHeader = document.createElement('th');
+      dateHeader.className = 'text-left p-2 text-gray-400';
+      dateHeader.textContent = '日付';
+      headerRow.appendChild(dateHeader);
+      MUSCLES.forEach(m => {
+        const th = document.createElement('th');
+        th.className = 'p-2 text-center';
+        th.style.color = m.color;
+        th.textContent = m.name;
+        headerRow.appendChild(th);
+      });
+      thead.appendChild(headerRow);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const dateKey = d.toISOString().slice(0, 10);
+        const isToday = dateKey === todayStr();
+        const trainedMuscles = data[dateKey] || [];
+        const row = document.createElement('tr');
+        row.className = isToday ? 'bg-gray-700' : (i % 2 === 0 ? 'bg-gray-800' : 'bg-gray-750');
+        const dateCell = document.createElement('td');
+        dateCell.className = 'p-2 font-mono text-gray-400';
+        dateCell.textContent = (isToday ? '▶ ' : '') + dateKey.slice(5);
+        row.appendChild(dateCell);
+        MUSCLES.forEach(m => {
+          const td = document.createElement('td');
+          td.className = 'p-2 text-center';
+          if (trainedMuscles.includes(m.id)) {
+            const dot = document.createElement('span');
+            dot.className = 'inline-block w-3 h-3 rounded-full';
+            dot.style.backgroundColor = m.color;
+            td.appendChild(dot);
+          } else {
+            td.textContent = '·';
+            td.style.color = '#374151';
+          }
+          row.appendChild(td);
+        });
+        tbody.appendChild(row);
+      }
+      table.appendChild(tbody);
+      container.appendChild(table);
+    }
+
+    document.getElementById('logBtn').addEventListener('click', () => {
+      if (selected.size === 0) { alert('部位を選択してください'); return; }
+      const data = loadData();
+      const today = todayStr();
+      const existing = new Set(data[today] || []);
+      selected.forEach(m => existing.add(m));
+      data[today] = Array.from(existing);
+      // 30日より古いデータを削除
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 30);
+      Object.keys(data).forEach(k => {
+        if (new Date(k) < cutoff) delete data[k];
+      });
+      saveData(data);
+      selected.clear();
+      renderAll();
+      alert('記録しました！');
+    });
+
+    document.getElementById('clearDataBtn').addEventListener('click', () => {
+      if (confirm('全データを削除しますか？')) {
+        localStorage.removeItem('workoutData');
+        renderAll();
+      }
+    });
+
+    function renderAll() {
+      renderMuscleButtons();
+      renderRecoveryStatus();
+      renderRecommended();
+      renderCalendar();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
